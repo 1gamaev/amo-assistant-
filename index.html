@@ -1,0 +1,239 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>AMO — Personal Assistant</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  --bg: #101010;
+  --panel: #1c1c1c;
+  --fg: #ffffff;
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: -apple-system, sans-serif;
+}
+body.light {
+  --bg: #f2f2f2;
+  --panel: #ffffff;
+  --fg: #111111;
+}
+main {
+  max-width: 650px;
+  margin: auto;
+  padding: 24px;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+h1 {
+  font-size: 42px;
+  letter-spacing: -3px;
+  margin-bottom: 5px;
+}
+h2 { font-size: 21px; }
+small { opacity: 0.6; }
+.card {
+  background: var(--panel);
+  border-radius: 22px;
+  padding: 20px;
+  margin: 15px 0;
+}
+button, input {
+  font: inherit;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid #8885;
+  padding: 12px;
+  border-radius: 12px;
+}
+button { cursor: pointer; }
+form { display: flex; gap: 8px; }
+form input { flex: 1; min-width: 0; }
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+}
+.item span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+input[type="checkbox"] {
+  width: 21px;
+  height: 21px;
+  accent-color: #42b883;
+}
+progress {
+  width: 100%;
+  accent-color: #42b883;
+}
+nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 24px 0;
+}
+nav button { padding: 18px; }
+</style>
+</head>
+<body>
+<main>
+<header>
+<div>
+<h1>amo.</h1>
+<small>PERSONAL ASSISTANT</small>
+</div>
+<button onclick="toggleTheme()">◐</button>
+</header>
+<h2>Мой день</h2>
+<p id="date"></p>
+<div class="card">
+<small>ПРОГРЕСС ДНЯ</small>
+<h2 id="score">0%</h2>
+<progress id="progress" max="100" value="0"></progress>
+</div>
+<nav id="menu"></nav>
+<div id="content"></div>
+<small>AMO v1.0 · Personal workspace</small>
+</main>
+<script>
+const key = 'amo-v1';
+const today = new Date().toLocaleDateString('sv-SE');
+const sections = [
+  'Задачи',
+  'Привычки',
+  'Цели',
+  'Расписание',
+  'Обучение',
+  'Заметки'
+];
+let data = {};
+try {
+  data = JSON.parse(localStorage.getItem(key)) || {};
+} catch(e) {}
+let active = 'Задачи';
+
+function save() {
+  localStorage.setItem(key, JSON.stringify(data));
+}
+
+function toggleTheme() {
+  data.light = !data.light;
+  document.body.classList.toggle('light', data.light);
+  save();
+}
+
+document.body.classList.toggle('light', !!data.light);
+
+document.getElementById('date').textContent =
+  new Date().toLocaleDateString('ru-RU', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long'
+  });
+
+sections.forEach(name => {
+  const button = document.createElement('button');
+  button.textContent = name;
+  button.onclick = () => {
+    active = name;
+    render();
+  };
+  document.getElementById('menu').append(button);
+});
+
+function completed(item, section) {
+  return section === 'Привычки'
+    ? !!(item.days && item.days[today])
+    : !!item.done;
+}
+
+function updateProgress() {
+  const items = (data['Привычки'] || []);
+  const done = items.filter(
+    item => completed(item, 'Привычки')
+  ).length;
+  const percent = items.length
+    ? Math.round(done / items.length * 100)
+    : 0;
+  document.getElementById('score').textContent =
+    percent + '%';
+  document.getElementById('progress').value = percent;
+}
+
+function render() {
+  const root = document.getElementById('content');
+  root.replaceChildren();
+  const card = document.createElement('section');
+  card.className = 'card';
+  const title = document.createElement('h2');
+  title.textContent = active;
+  card.append(title);
+
+  const items = data[active] || (data[active] = []);
+
+  items.forEach((item, index) => {
+    const row = document.createElement('div');
+    row.className = 'item';
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.checked = completed(item, active);
+    check.onchange = () => {
+      if (active === 'Привычки') {
+        item.days = item.days || {};
+        item.days[today] = check.checked;
+      } else {
+        item.done = check.checked;
+      }
+      save();
+      updateProgress();
+    };
+    const text = document.createElement('span');
+    text.textContent = item.text;
+    const del = document.createElement('button');
+    del.textContent = '×';
+    del.onclick = () => {
+      if (confirm('Удалить запись?')) {
+        items.splice(index, 1);
+        save();
+        render();
+      }
+    };
+    row.append(check, text, del);
+    card.append(row);
+  });
+
+  const form = document.createElement('form');
+  const input = document.createElement('input');
+  input.placeholder = 'Добавить запись';
+  input.required = true;
+  const add = document.createElement('button');
+  add.textContent = '+';
+  form.append(input, add);
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (!input.value.trim()) return;
+    items.push({
+      text: input.value.trim(),
+      done: false,
+      days: {}
+    });
+    save();
+    render();
+  };
+  card.append(form);
+  root.append(card);
+  updateProgress();
+}
+render();
+</script>
+</body>
+</html>
